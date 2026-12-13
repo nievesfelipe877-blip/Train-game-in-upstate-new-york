@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>3D Railroad World — Attica, NY & Buffalo Yard</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; -webkit-tap-highlight-color: transparent; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #0b1120; color: #f8fafc; user-select: none; }
+  #canvas-container { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 1; }
+  #top-bar { position: fixed; top: 10px; right: 10px; display: flex; gap: 6px; z-index: 30; }
+  .pill-btn { background: rgba(15, 23, 42, 0.88); color: #f8fafc; border: 1px solid rgba(148, 163, 184, 0.35); border-radius: 999px; padding: 6px 12px; font-size: 11px; font-weight: 700; cursor: pointer; backdrop-filter: blur(8px); }
+  .pill-btn.active { background: #16a34a; border-color: #4ade80; }
+  .pill-btn.danger { background: #dc2626; border-color: #f87171; }
+  .pill-btn.primary { background: #0284c7; border-color: #38bdf8; }
+  #ui-panel { position: fixed; top: 10px; left: 10px; width: 255px; max-height: calc(100vh - 20px); overflow-y: auto; background: rgba(15, 23, 42, 0.9); backdrop-filter: blur(10px); border: 1px solid rgba(148, 163, 184, 0.28); border-radius: 12px; padding: 10px; display: flex; flex-direction: column; gap: 7px; z-index: 20; font-size: 11px; transition: transform 0.2s ease, opacity 0.2s ease; }
+  #ui-panel.hidden { transform: translateX(-280px); opacity: 0; pointer-events: none; }
+  .panel-header h2 { font-size: 13px; font-weight: 800; color: #38bdf8; }
+  details { border-top: 1px solid rgba(148, 163, 184, 0.2); padding-top: 6px; }
+  summary { font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em; color: #94a3b8; font-weight: 800; cursor: pointer; list-style: none; display: flex; justify-content: space-between; }
+  summary::after { content: '▾'; color: #38bdf8; }
+  details[open] summary::after { content: '▴'; }
+  .sec-body { display: flex; flex-direction: column; gap: 5px; margin-top: 6px; }
+  .row { display: flex; gap: 4px; flex-wrap: wrap; align-items: center; }
+  button, select { background: #1e293b; color: #f8fafc; border: 1px solid #475569; border-radius: 6px; padding: 4px 7px; font-size: 11px; cursor: pointer; }
+  button.primary { background: #0284c7; border-color: #38bdf8; font-weight: 600; }
+  button.active { background: #16a34a; border-color: #4ade80; font-weight: 600; }
+  button.warn { background: #d97706; border-color: #fbbf24; font-weight: 600; }
+  select { max-width: 155px; }
+  label { display: flex; justify-content: space-between; align-items: center; gap: 6px; font-size: 11px; }
+  input[type="range"] { flex: 1; accent-color: #38bdf8; cursor: pointer; height: 6px; }
+  .vol-box { display: flex; align-items: center; gap: 6px; background: #0f172a; border: 1px solid #334155; border-radius: 8px; padding: 5px 8px; }
+  .vol-box input[type="range"] { accent-color: #ef4444; height: 8px; }
+  #persistent-dock { position: fixed; bottom: 14px; right: 14px; display: flex; align-items: center; gap: 8px; z-index: 30; }
+  .dock-btn { background: rgba(15, 23, 42, 0.9); color: #f8fafc; border: 1.5px solid #475569; border-radius: 14px; padding: 10px 14px; font-size: 12px; font-weight: 700; cursor: pointer; }
+  .dock-btn.lit { background: rgba(217, 119, 6, 0.92); border-color: #fde047; }
+  #btn-big-horn { background: linear-gradient(180deg, #ef4444, #b91c1c); border: 2px solid #fca5a5; color: #fff; font-size: 14px; font-weight: 900; padding: 14px 22px; border-radius: 18px; }
+  #btn-big-horn:active { transform: scale(0.95); background: #991b1b; }
+</style>
+<script type="importmap">
+  {
+    "imports": {
+      "three": "https://jsdelivr.net",
+      "three/addons/": "https://jsdelivr.net"
+    }
+  }
+</script>
+</head>
+<body>
+<div id="canvas-container"></div>
+<div id="top-bar">
+  <button id="btn-sound" class="pill-btn danger">🔇 Enable Sound</button>
+  <button id="btn-toggle-ui" class="pill-btn">👁 Hide UI</button>
+  <button id="btn-fullscreen" class="pill-btn primary">⛶ Fullscreen</button>
+</div>
+<div id="ui-panel">
+  <div class="panel-header"><h2>🚂 Attica & Buffalo 3D</h2></div>
+  <details open>
+    <summary>Map & Attica Locations</summary>
+    <div class="sec-body">
+      <label>Map:
+        <select id="sel-map">
+          <option value="ATTICA">Attica, NY & Buffalo Yard</option>
+          <option value="VALLEY">Countryside Valley</option>
+          <option value="DESERT">Desert Canyon</option>
+          <option value="SNOW">Winter Snow Pass</option>
+        </select>
+      </label>
+      <div class="row">
+        <button class="primary" onclick="jumpTo(0, 14, 26, 0)">Main St</button>
+        <button class="primary" onclick="jumpTo(65, 14, 26, 65)">Favor St & Church</button>
+        <button class="primary" onclick="jumpTo(-65, 14, 26, -65)">Exchange St / NS / PD</button>
+        <button onclick="jumpTo(-240, 24, 42, -240)">Buffalo Yard</button>
+        <button onclick="jumpTo(125, 15, 28, 125)">Abandoned Line</button>
+      </div>
+      <div class="row">
+        <button id="cam-trackside" class="primary">Trackside</button>
+        <button id="cam-overhead">Overhead</button>
+        <button id="cam-cab">Cab Follow</button>
+      </div>
+    </div>
+  </details>
+  <details open>
+    <summary>Crossing Gates & Bells</summary>
+    <div class="sec-body">
+      <div class="vol-box">
+        <span>🚧</span>
+        <input id="rng-gate" type="range" min="0" max="1" step="0.01" value="0" />
+        <span id="lbl-gate" style="min-width:34px;text-align:right;font-weight:700;">0%</span>
+      </div>
+      <div class="row">
+        <button id="btn-gate-up">Up (0%)</button>
+        <button id="btn-gate-down" class="warn">Down (100%)</button>
+        <button id="btn-bell-test">🔔 Bell</button>
+      </div>
+      <label>Bell Type:
+        <select id="sel-bell">
+          <option value="STEEL">Steel Mechanical Bell</option>
+          <option value="EBELL">Electronic E-Bell</option>
+          <option value="BRONZE">Bronze Steam Bell</option>
+        </select>
+      </label>
+    </div>
+  </details>
+  <details open>
+    <summary>Trains, Heritage & Tracks</summary>
+    <div class="sec-body">
+      <div class="row">
+        <button id="btn-add-track" class="primary">+ Add Rail Track</button>
+        <button id="btn-rem-track">- Remove</button>
+      </div>
+      <label>Control Track: <select id="sel-track-idx"></select></label>
+      <div class="row">
+        <button id="btn-dir-rev">◀ Reverse</button>
+        <button id="btn-dir-stop" class="warn">⏹ Stop</button>
+        <button id="btn-dir-fwd" class="active">Forward ▶</button>
+      </div>
+      <label>Speed: <span id="lbl-tr-speed">45 MPH</span>
+        <input id="rng-tr-speed" type="range" min="0" max="2.5" step="0.05" value="0.9" />
+      </label>
+      <label>Locomotive:
+        <select id="sel-livery">
+          <optgroup label="Standard Mainline">
+            <option value="NS">Norfolk Southern (Standard)</option>
+            <option value="CR_QUAL">Conrail Quality</option>
+            <option value="CONRAIL">Conrail (Classic Blue)</option>
+            <option value="CSX">CSX Transportation</option>
+            <option value="BNSF">BNSF Railway</option>
+            <option value="UP">Union Pacific</option>
+            <option value="CN">Canadian National (CN)</option>
+            <option value="CPKC">CPKC</option>
+            <option value="CHESSIE">Chessie System</option>
+            <option value="AA">Arcade & Attica (A&A)</option>
+            <option value="AMTRAK">Amtrak (Passenger)</option>
+          </optgroup>
+          <optgroup label="NS 4000-4005 Sonic Bonnets">
+            <option value="NS_4000">NS 4000 (Blue Mane)</option>
+            <option value="NS_4001">NS 4001 (Sonic Bonnet)</option>
+            <option value="NS_4002">NS 4002 (Blue Mane)</option>
+            <option value="NS_4003">NS 4003 (Sonic Bonnet)</option>
+          </optgroup>
+          <optgroup label="NS Heritage Fleet">
+            <option value="NS_8025">NS 8025 Monongahela</option>
+            <option value="NS_8098">NS 8098 Conrail</option>
+            <option value="NS_8099">NS 8099 Southern</option>
+            <option value="NS_8100">NS 8100 Nickel Plate</option>
+            <option value="NS_8101">NS 8101 Central of Georgia</option>
+            <option value="NS_8102">NS 8102 Pennsylvania</option>
+            <option value="NS_8103">NS 8103 Norfolk & Western</option>
+          </optgroup>
+        </select>
+      </label>
+    </div>
+  </details>
+</div>
+<div id="persistent-dock">
+  <button id="btn-lights-dock" class="dock-btn lit">💡 Lights</button>
+  <button id="btn-bell-dock" class="dock-btn">🔔 Bell</button>
+  <button id="btn-big-horn">📯 HORN</button>
+</div>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+const LIVERIES = {
+  NS: { body: 0x111827, stripe: 0xf8fafc, nose: 0x111827 },
+  CR_QUAL: { body: 0x0284c7, stripe: 0xf8fafc, nose: 0x0284c7 },
+  CONRAIL: { body: 0x1d4ed8, stripe: 0xffffff, nose: 0x1d4ed8 },
+  CSX: { body: 0x1e3a8a, stripe: 0xfacc15, nose: 0xfacc15 },
+  BNSF: { body: 0xea580c, stripe: 0x111827, nose: 0xfacc15 },
+  UP: { body: 0xfacc15, stripe: 0xdc2626, nose: 0x475569 },
+  CN: { body: 0xdc2626, stripe: 0xf8fafc, nose: 0x111827 },
+  CPKC: { body: 0xb91c1c, stripe: 0xfacc15, nose: 0xb91c1c },
+  CHESSIE: { body: 0xfacc15, stripe: 0x1e3a8a, nose: 0xea580c },
+  AA: { body: 0xdc2626, stripe: 0xfacc15, nose: 0x111827 },
+  AMTRAK: { body: 0x94a3b8, stripe: 0x1d4ed8, nose: 0xdc2626 },
+  NS_4000: { body: 0x475569, stripe: 0x0284c7, nose: 0x0284c7 },
+  NS_4001: { body: 0x475569, stripe: 0x0284c7, nose: 0x0284c7 },
+  NS_4002: { body: 0x111827, stripe: 0x0284c7, nose: 0x0284c7 },
